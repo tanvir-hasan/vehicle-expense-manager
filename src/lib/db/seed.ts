@@ -1,0 +1,28 @@
+export const defaultCategories = {
+  fuel: ["Petrol", "Diesel", "Octane", "CNG", "LPG", "Electricity"],
+  maintenance: [
+    "Engine oil change",
+    "Oil filter",
+    "Air filter",
+    "Brake service",
+    "Battery replacement",
+    "Tire replacement",
+    "Wheel alignment",
+    "General servicing",
+    "Engine repair",
+    "Electrical repair",
+    "Suspension repair",
+    "Other repairs",
+  ],
+  other: [
+    "Insurance",
+    "Registration",
+    "Tax token",
+    "Parking",
+    "Toll",
+    "Washing",
+    "Accessories",
+    "Fines",
+    "Miscellaneous",
+  ],
+} as const;
