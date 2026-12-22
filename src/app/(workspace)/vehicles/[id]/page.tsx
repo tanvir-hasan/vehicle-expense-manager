@@ -1,8 +1,11 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { workspace, ledger, totals, fuelStats, buckets } from "@/lib/services";
 import { money, distance, dateText } from "@/lib/utils";
-import { today } from "@/lib/calculations";
+import { today, safeSum } from "@/lib/calculations";
+import { FuelReport, MaintenanceTimeline } from "@/components/report-details";
+import { operatingCost } from "@/lib/reporting";
 import { PageHeader, AddButton, SummaryCards } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +16,7 @@ import { ConfirmAction } from "@/components/confirm-action";
 import { getDb } from "@/lib/db";
 import { attachments } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
-export default async function VehicleDetail({ params }: { params: Promise<{ id: string }> }) {
+async function VehicleDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const w = workspace();
   const v = w.vehicles.find((v) => v.id === id);
@@ -21,6 +24,7 @@ export default async function VehicleDetail({ params }: { params: Promise<{ id: 
   const rows = ledger({ vehicle: id });
   const sums = totals(rows);
   const fuel = fuelStats(rows);
+  const cost = operatingCost(rows);
   const images = getDb().select().from(attachments).where(eq(attachments.vehicleId, id)).all();
   return (
     <>
@@ -39,8 +43,9 @@ export default async function VehicleDetail({ params }: { params: Promise<{ id: 
         }
       />
       <SummaryCards totals={sums} settings={w.settings} />
+      <nav className="tabs" aria-label="Vehicle sections"><a href="#vehicle-overview">Overview</a><a href="#vehicle-expenses">Expenses</a><a href="#fuel-report">Fuel & energy</a><a href="#maintenance-timeline">Maintenance</a></nav>
       <div className="detail-grid">
-        <Card className="padded">
+        <Card className="padded" id="vehicle-overview">
           <CardTitle>Vehicle information</CardTitle>
           {images.map((a) => (
             <div key={a.id}>
@@ -80,7 +85,7 @@ export default async function VehicleDetail({ params }: { params: Promise<{ id: 
               ],
               [
                 "Lifetime ownership cost",
-                `${money(sums.total + (v.purchasePriceMinor ?? 0), w.settings.currency, w.settings.exponent)}${v.purchasePriceMinor === null ? " (purchase price missing)" : ""}`,
+                `${money(safeSum([sums.total, v.purchasePriceMinor ?? 0]), w.settings.currency, w.settings.exponent)}${v.purchasePriceMinor === null ? " (purchase price missing)" : ""}`,
               ],
               [
                 "Fuel efficiency",
@@ -94,6 +99,7 @@ export default async function VehicleDetail({ params }: { params: Promise<{ id: 
                   ? "Insufficient data"
                   : money(fuel.fuelCostPerKmMinor, w.settings.currency, w.settings.exponent),
               ],
+              ["Operating cost / km",cost?`${money(cost.costPerKmMinor,w.settings.currency,w.settings.exponent)} · ${cost.from} (exclusive) to ${cost.to}; ${cost.excluded} entries excluded`:"Insufficient dated distance coverage"],
             ].map(([k, value]) => (
               <div key={k}>
                 <dt>{k}</dt>
@@ -147,7 +153,7 @@ export default async function VehicleDetail({ params }: { params: Promise<{ id: 
           </Card>
         </div>
       </div>
-      <Card>
+      <Card id="vehicle-expenses">
         <CardHeader>
           <CardTitle>Expense & maintenance history</CardTitle>
           <Link className="text-link" href={`/fuel?vehicle=${id}`}>
@@ -156,6 +162,10 @@ export default async function VehicleDetail({ params }: { params: Promise<{ id: 
         </CardHeader>
         <ExpenseTable rows={rows} settings={w.settings} />
       </Card>
+      <FuelReport rows={rows} settings={w.settings} />
+      <MaintenanceTimeline rows={rows} settings={w.settings} />
     </>
   );
 }
+
+export default withWorkspacePage(VehicleDetail);

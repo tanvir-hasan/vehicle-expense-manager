@@ -66,7 +66,7 @@ export function Empty({
           <ArrowRight size={16} />
         </Link>
       </Button>
-      <small>Local storage · No accounts · Your data stays yours</small>
+      <small>Local storage · Separate workspaces · Your data stays yours</small>
     </Card>
   );
 }

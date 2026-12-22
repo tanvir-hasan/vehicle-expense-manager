@@ -1,7 +1,8 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import { CarFront } from "lucide-react";
 import { PageHeader } from "@/components/shared";
 import { Card } from "@/components/ui/card";
-export default function About() {
+function About() {
   return (
     <>
       <PageHeader title="About" description="A simple home for the details behind every journey." />
@@ -16,7 +17,7 @@ export default function About() {
           in sight. Built for personal use, with your records stored on your computer.
         </p>
         <div className="about-values">
-          <span>No accounts</span>
+          <span>Local accounts</span>
           <span>Local SQLite</span>
           <span>Offline everyday use</span>
         </div>
@@ -39,3 +40,5 @@ export default function About() {
     </>
   );
 }
+
+export default withWorkspacePage(About);

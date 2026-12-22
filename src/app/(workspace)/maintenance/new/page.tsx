@@ -1,7 +1,8 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import { workspace } from "@/lib/services";
 import { PageHeader, Empty } from "@/components/shared";
 import { ReminderForm } from "@/components/forms";
-export default function ReminderNew() {
+function ReminderNew() {
   const w = workspace();
   return (
     <>
@@ -13,3 +14,5 @@ export default function ReminderNew() {
     </>
   );
 }
+
+export default withWorkspacePage(ReminderNew);

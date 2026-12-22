@@ -8,6 +8,22 @@ const migration = readFileSync(
   new URL("../drizzle/migrations/0000_initial.sql", import.meta.url),
   "utf8",
 );
+test("10,000-entry ledger reconciles and indexed history pagination stays bounded",(t)=>{
+  const db=fixture();
+  try{
+    db.exec("BEGIN");
+    for(let i=0;i<10000;i++)expense(db,`bulk-${i}`);
+    db.exec("COMMIT");
+    const start=performance.now();
+    const rows=db.prepare("SELECT id FROM expenses WHERE vehicle_id=? AND occurred_on BETWEEN ? AND ? ORDER BY occurred_on,id LIMIT 25").all("v1","2026-01-01","2026-12-31");
+    const elapsed=performance.now()-start;
+    assert.equal(rows.length,25);
+    assert.equal(db.prepare("SELECT sum(amount_minor) AS total FROM expenses").get()?.total,1000000);
+    const plan=db.prepare("EXPLAIN QUERY PLAN SELECT id FROM expenses WHERE vehicle_id=? AND occurred_on BETWEEN ? AND ? ORDER BY occurred_on,id LIMIT 25").all("v1","2026-01-01","2026-12-31");
+    assert.ok(plan.some(row=>String(row.detail).includes("expense_vehicle_date")));
+    t.diagnostic(`Indexed 25-row history read over 10,000 records: ${elapsed.toFixed(2)} ms (Node ${process.version}, ${process.platform}).`);
+  }finally{db.close();}
+});
 function fixture() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys=ON;");

@@ -1,3 +1,4 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import { workspace, ledger, parseFilters, totals, buckets, fuelStats } from "@/lib/services";
 import { PageHeader, SummaryCards } from "@/components/shared";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,7 +9,9 @@ import { ExpenseTable } from "@/components/expense-table";
 import { PrintButton } from "@/components/print-button";
 import { money } from "@/lib/utils";
 import { today } from "@/lib/calculations";
-export default async function Reports({
+import { operatingCost } from "@/lib/reporting";
+import { FuelReport, MaintenanceTimeline, PrintableLedger } from "@/components/report-details";
+async function Reports({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -41,7 +44,7 @@ export default async function Reports({
         }
       />
       <div className="no-print">
-        <FiltersBar {...w} filters={f} grouping />
+        <FiltersBar {...w} filters={f} grouping groupFilter />
       </div>
       <p className="report-scope">
         Reporting period: {f.from ?? "Beginning of records"} — {f.to ?? today()} ·{" "}
@@ -71,6 +74,7 @@ export default async function Reports({
           />
         </Card>
       </div>
+      <FuelReport rows={rows} settings={w.settings} />
       <Card>
         <CardHeader>
           <div>
@@ -91,7 +95,8 @@ export default async function Reports({
                 <th>Other</th>
                 <th>Total</th>
                 <th>Efficiency</th>
-                <th>Operating cost / km</th>
+                <th>Fuel cost / km</th>
+                <th>{f.group||f.category?"Selected spending / km":"Operating cost / km"}</th>
               </tr>
             </thead>
             <tbody>
@@ -101,21 +106,7 @@ export default async function Reports({
                   const vr = rows.filter((r) => r.vehicle.id === v.id);
                   const t = totals(vr);
                   const fs = fuelStats(vr);
-                  const readings = vr
-                    .filter((r) => r.expense.odometerM !== null)
-                    .sort((a, b) => a.expense.occurredOn.localeCompare(b.expense.occurredOn));
-                  const start = readings[0];
-                  const end = readings.at(-1);
-                  const km =
-                    start && end ? (end.expense.odometerM! - start.expense.odometerM!) / 1000 : 0;
-                  const covered =
-                    start && end
-                      ? vr.filter(
-                          (r) =>
-                            r.expense.occurredOn > start.expense.occurredOn &&
-                            r.expense.occurredOn <= end.expense.occurredOn,
-                        )
-                      : [];
+                  const cost = operatingCost(vr);
                   return (
                     <tr key={v.id}>
                       <td>
@@ -129,16 +120,19 @@ export default async function Reports({
                         {fs.kmPerL === null ? "Insufficient data" : `${fs.kmPerL.toFixed(2)} km/L`}
                       </td>
                       <td>
-                        {km > 0 ? (
+                        {fs.fuelCostPerKmMinor===null?"Insufficient data":money(fs.fuelCostPerKmMinor,w.settings.currency,w.settings.exponent)}
+                      </td>
+                      <td>
+                        {cost ? (
                           <>
                             {money(
-                              totals(covered).total / km,
+                              cost.costPerKmMinor,
                               w.settings.currency,
                               w.settings.exponent,
                             )}
                             <small>
-                              {start!.expense.occurredOn} (exclusive) – {end!.expense.occurredOn} ·{" "}
-                              {km.toFixed(1)} km · {vr.length - covered.length} entries excluded
+                              {cost.from} (exclusive) – {cost.to} ·{" "}
+                              {cost.km.toFixed(1)} km · {cost.excluded} entries excluded
                             </small>
                           </>
                         ) : (
@@ -210,12 +204,14 @@ export default async function Reports({
           </div>
         </Card>
       </div>
-      <Card>
+      <MaintenanceTimeline rows={rows} settings={w.settings} />
+      <Card className="no-print">
         <CardHeader>
           <CardTitle>Report ledger</CardTitle>
         </CardHeader>
         <ExpenseTable rows={rows} settings={w.settings} />
       </Card>
+      <PrintableLedger rows={rows} settings={w.settings} />
       <p className="hint">
         Missing fuel/charging observations are excluded from efficiency metrics. No consumption
         predictions are generated.
@@ -223,3 +219,5 @@ export default async function Reports({
     </>
   );
 }
+
+export default withWorkspacePage(Reports);

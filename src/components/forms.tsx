@@ -11,9 +11,10 @@ import {
   saveReminder,
   saveSettings,
   saveCategory,
+  saveTemplate,
   type ActionResult,
 } from "@/app/actions";
-import type { Category, Settings, Vehicle, Reminder } from "@/lib/db/schema";
+import type { Category, Settings, Vehicle, Reminder, RecurringTemplate } from "@/lib/db/schema";
 import type { LedgerRow } from "@/lib/services";
 import { today, decimal, fuelAmount } from "@/lib/calculations";
 import { vehicleTypes, powertrains, payments } from "@/lib/validation";
@@ -104,7 +105,7 @@ function Form({
   defaults: Record<string, unknown>;
   redirectTo?: string;
   submit?: string;
-  onSaved?: () => void;
+  onSaved?: (data: FormData) => void;
 }) {
   const methods = useForm({ defaultValues: defaults });
   const [pending, setPending] = useState(false);
@@ -121,7 +122,8 @@ function Form({
             setPending(true);
             setError("");
             try {
-              const result = await action(new FormData(form));
+              const submitted = new FormData(form);
+              const result = await action(submitted);
               if (!result.ok) {
                 setError(result.message);
                 Object.entries(result.errors ?? {}).forEach(([field, messages]) =>
@@ -130,7 +132,7 @@ function Form({
                 toast.error(result.message);
               } else {
                 toast.success(result.message);
-                onSaved?.();
+                onSaved?.(submitted);
                 if (redirectTo)
                   router.push(
                     redirectTo === "vehicle"
@@ -441,6 +443,7 @@ export function ExpenseForm({
   vehicleId,
   reminder,
   submissionKey,
+  template,
 }: {
   categories: Category[];
   vehicles: Vehicle[];
@@ -450,31 +453,35 @@ export function ExpenseForm({
   vehicleId?: string;
   reminder?: Reminder;
   submissionKey: string;
+  template?: RecurringTemplate;
 }) {
   const [key] = useState(submissionKey);
   const e = row?.expense;
   const initialCat =
     row?.category ??
+    categories.find((c) => c.id === template?.categoryId) ??
     categories.find((c) => c.id === reminder?.categoryId) ??
     categories.find((c) => c.group === (kind ?? "other") && !c.archivedAt);
   return (
     <Form
       action={saveExpense}
       redirectTo="expense"
+      submit={template ? "Record payment" : "Save"}
       defaults={{
         submissionKey: key,
         vehicleId:
           e?.vehicleId ??
+          template?.vehicleId ??
           reminder?.vehicleId ??
           vehicleId ??
           vehicles.find((v) => !v.archivedAt)?.id,
         categoryId: initialCat?.id,
-        title: e?.title ?? reminder?.title ?? "",
+        title: e?.title ?? template?.title ?? reminder?.title ?? "",
         occurredOn: e?.occurredOn ?? today(),
-        amount: e ? (e.amountMinor / 10 ** settings.exponent).toFixed(settings.exponent) : "",
+        amount: e || template ? ((e?.amountMinor ?? template!.amountMinor) / 10 ** settings.exponent).toFixed(settings.exponent) : "",
         odometer: odometerValue(e?.odometerM, settings.distanceUnit),
-        paymentMethod: e?.paymentMethod ?? settings.paymentMethod,
-        description: e?.description ?? "",
+        paymentMethod: e?.paymentMethod ?? template?.paymentMethod ?? settings.paymentMethod,
+        description: e?.description ?? template?.description ?? "",
         quantity: row?.fuel ? String(row.fuel.quantityMilli / 1000) : "",
         unitPrice: row?.fuel ? String(row.fuel.unitPriceMicro / 1000000) : "",
         fuelType:
@@ -491,9 +498,35 @@ export function ExpenseForm({
         dueOdometer: "",
       }}
     >
-      <ExpenseFields {...{ categories, vehicles, settings, row }} reminderId={reminder?.id} />
+      {template && <><Hidden name="templateId" value={template.id} /><Hidden name="templateDue" value={template.nextDueDate} /><p className="hint">Review the actual amount and payment date. Saving records one payment for the occurrence due {template.nextDueDate} and advances the schedule once.</p></>}
+      <ExpenseFields categories={template ? categories.filter(c => c.id === template.categoryId) : categories} vehicles={template ? vehicles.filter(v => v.id === template.vehicleId) : vehicles} {...{ settings, row }} reminderId={reminder?.id} />
     </Form>
   );
+}
+export function TemplateForm({ vehicles, categories, settings, template }: {
+  vehicles: Vehicle[]; categories: Category[]; settings: Settings; template?: RecurringTemplate;
+}) {
+  return <Form action={saveTemplate} redirectTo="/expenses/recurring" submit="Save template" defaults={{
+    vehicleId: template?.vehicleId ?? vehicles.find(v => !v.archivedAt)?.id,
+    categoryId: template?.categoryId ?? categories.find(c => c.group === "other" && !c.archivedAt)?.id,
+    title: template?.title ?? "", amount: template ? (template.amountMinor / 10 ** settings.exponent).toFixed(settings.exponent) : "",
+    frequency: template?.frequency ?? "monthly", nextDueDate: template?.nextDueDate ?? today(),
+    paymentMethod: template?.paymentMethod ?? settings.paymentMethod, description: template?.description ?? "",
+  }}>
+    <Hidden name="id" value={template?.id ?? ""} /><Hidden name="revision" value={template?.revision ?? 0} />
+    <div className="form-section"><h2>Recurring fixed expense</h2><p>A template prepares an entry for review. Expenses are recorded only when you confirm a payment.</p>
+      <div className="form-grid">
+        <Field name="vehicleId" label="Vehicle" options={vehicles.filter(v => !v.archivedAt).map(v => ({value:v.id,label:v.name}))} />
+        <Field name="categoryId" label="Category" options={categories.filter(c => c.group === "other" && !c.archivedAt).map(c => ({value:c.id,label:c.name}))} />
+        <Field name="title" label="Expense title" required maxLength={200} />
+        <Field name="amount" label={`Expected amount (${settings.currency})`} required inputMode="decimal" />
+        <Field name="frequency" label="Repeat" options={["weekly", "monthly", "yearly"]} />
+        <Field name="nextDueDate" label="Next unpaid due date" type="date" required hint="Month-end schedules preserve the original day where possible." />
+        <Field name="paymentMethod" label="Payment method" options={[...payments]} />
+        <Field name="description" label="Description" area />
+      </div>
+    </div>
+  </Form>;
 }
 export function ReminderForm({
   vehicles,
@@ -562,15 +595,20 @@ export function ReminderForm({
     </Form>
   );
 }
+function AppearanceField() {
+  const { setValue } = useFormContext();
+  const { theme } = useTheme();
+  // Toolbar changes should update this field without clearing other unsaved preferences.
+  useEffect(() => { if (theme) setValue("theme", theme); }, [theme, setValue]);
+  return <Field name="theme" label="Appearance" options={["light", "dark", "system"]} />;
+}
 export function SettingsForm({ settings: s }: { settings: Settings }) {
   const { setTheme } = useTheme();
   return (
     <Form
       action={saveSettings}
       defaults={{ ...s, dueSoonDistance: odometerValue(s.dueSoonDistanceM, s.distanceUnit) }}
-      onSaved={() =>
-        setTheme(String(document.querySelector<HTMLSelectElement>("#theme")?.value ?? s.theme))
-      }
+      onSaved={(data) => setTheme(String(data.get("theme") ?? "system"))}
     >
       <div className="form-section">
         <h2>General preferences</h2>
@@ -599,7 +637,7 @@ export function SettingsForm({ settings: s }: { settings: Settings }) {
               { value: "imp_gal", label: "Imperial gallons" },
             ]}
           />
-          <Field name="theme" label="Appearance" options={["light", "dark", "system"]} />
+          <AppearanceField />
           <Field name="paymentMethod" label="Default payment method" options={[...payments]} />
           <Field name="dueSoonDays" label="Due soon threshold (days)" inputMode="numeric" />
           <Field

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 test("first vehicle, expense, history and backup use actual local records", async ({ page }) => {
   await page.goto("/dashboard");
   await expect(

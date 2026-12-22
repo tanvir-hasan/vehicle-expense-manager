@@ -1,6 +1,21 @@
 # Development roadmap
 
-Status: user approved implementation. All module source is now present; calculation/database tests and actual server workflows passed. Full dependency installation, production build and browser verification remain blocked by registry access. See IMPLEMENTATION_STATUS.md; no phase's release acceptance is claimed complete solely from writing source.
+## Added milestone: public landing and local accounts (implemented)
+
+- User-approved scope: multiple local accounts with separate vehicle data, superseding the original no-authentication requirement.
+- Deliverables: sticky-header landing page with hero/services/how-it-works/closing CTA/footer; local registration/sign-in/out/password changes; independent account registry and per-account SQLite/files/backups; first-owner legacy confirmation.
+- Acceptance: no unauthenticated record access; accounts cannot query each other's records or attachments; downloads/imports/restores/clear are scoped to one workspace; concurrent requests retain their own roots; password changes invalidate every account session; existing records survive first-owner setup.
+- Validation: 26 unit/database/report tests, native workflow tests and authenticated production HTTP tests; dedicated HTTP checks cover ownership, isolation, expiration and rate limits. Landing and auth UI regressions are authored in Playwright; visual/keyboard/viewport execution remains a release gate where browser launch is blocked. See [AUTHENTICATION.md](AUTHENTICATION.md).
+
+## Added milestone: local productivity (implemented)
+
+- Objectives: safely bring in existing records, prepare fixed costs and maintain automatic recovery copies.
+- Dependencies: existing vehicle/expense transactions, fixed-point calculations, complete backup/restore and local request validation.
+- Deliverables: CSV mapper/preview/atomic import; confirmed weekly/monthly/yearly fixed-cost templates; configurable automatic local backup schedule/retention/status/downloads; schema-2 migration and recovery documentation.
+- Acceptance: preview never writes; invalid imports cancel all rows; duplicate/retried batches never double-charge; templates create expenses only after confirmation; month-end anchors recover; retention removes only automatic archives after a verified success; older backups remain restorable.
+- Tests: 25 unit/database/report tests plus actual native and production HTTP workflows pass. Populated v1 upgrade, preserved receipts, failed backup protection, CSV rejection/replay, recurring confirmation, backup failures/retention and old/new restore are covered. Browser/Windows fault-injection release gates remain open. See [PRODUCTIVITY_FEATURES.md](PRODUCTIVITY_FEATURES.md).
+
+Status: all core module source is present and the production build, lint, typecheck, calculation/database/reporting suites, service checks and production HTTP checks pass. Dependencies are installed and pinned. Browser visual/accessibility checks remain blocked by Windows browser-process permissions. See IMPLEMENTATION_STATUS.md and PLAN_COVERAGE.md; these distinguish implemented features from verified release gates.
 
 Each phase ends with a reviewable deliverable and recorded checks. Implement vertical workflows before expanding analytics. Dependencies below describe implementation order, not a requirement to install every future library immediately.
 

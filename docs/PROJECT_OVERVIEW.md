@@ -4,7 +4,7 @@ Status: design approved by the user; application source implemented. See [implem
 
 ## Product and boundaries
 
-Vehicle Expense Manager provides one local workspace for multiple personal vehicles, accurate expense history, fuel and energy usage, maintenance reminders, and reports. All records, images, receipts, settings, and backups remain on the local filesystem. There are no users, authentication, cloud services, telemetry, remote fonts, or online exchange rates. Internet access is needed for development dependency installation, not routine use.
+Vehicle Expense Manager provides separate local account workspaces for multiple personal vehicles, accurate expense history, fuel and energy usage, maintenance reminders, and reports. The user approved authentication on 2026-12-22, superseding the earlier no-authentication boundary. Records, credentials, images, receipts, settings and backups remain on the local filesystem. There are no cloud services, telemetry, remote fonts or online exchange rates. Internet access is needed for dependency installation, not routine use. See [AUTHENTICATION.md](AUTHENTICATION.md) for existing workspace ownership and account isolation.
 
 The screenshot defines visual direction, not application data. Its name, numbers, dates, vehicle, and native title bar will not be copied as facts. The app uses a neutral Dashboard heading because no profile module is required.
 

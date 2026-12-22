@@ -1,9 +1,10 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import { notFound } from "next/navigation";
 import { workspace } from "@/lib/services";
 import { PageHeader } from "@/components/shared";
 import { ReminderForm } from "@/components/forms";
 import { ReminderList } from "@/components/reminders";
-export default async function ReminderDetail({ params }: { params: Promise<{ id: string }> }) {
+async function ReminderDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const w = workspace();
   const reminder = w.reminders.find((r) => r.id === id);
@@ -19,3 +20,5 @@ export default async function ReminderDetail({ params }: { params: Promise<{ id:
     </>
   );
 }
+
+export default withWorkspacePage(ReminderDetail);

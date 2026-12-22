@@ -1,3 +1,4 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import Link from "next/link";
 import { workspace, ledger, parseFilters, totals } from "@/lib/services";
 import { PageHeader, AddButton } from "@/components/shared";
@@ -7,7 +8,7 @@ import { FiltersBar } from "@/components/filters";
 import { ExpenseTable } from "@/components/expense-table";
 import { ReminderList } from "@/components/reminders";
 import { money } from "@/lib/utils";
-export default async function Maintenance({
+async function Maintenance({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -66,3 +67,5 @@ export default async function Maintenance({
     </>
   );
 }
+
+export default withWorkspacePage(Maintenance);

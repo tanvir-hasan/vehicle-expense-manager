@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { ThemeProvider, useTheme } from "next-themes";
-import { Toaster } from "sonner";
+import { toast, Toaster } from "sonner";
+import { AccountControls } from "./account-controls";
 import {
   CarFront,
   LayoutDashboard,
@@ -41,9 +42,9 @@ function subscribeSidebar(callback: () => void) {
     window.removeEventListener("storage", callback);
   };
 }
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({ children, theme = "system", accountId }: { children: React.ReactNode; theme?: string; accountId: string }) {
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+    <ThemeProvider attribute="class" defaultTheme={theme} storageKey={`vehicle-theme-${accountId}`} enableSystem disableTransitionOnChange>
       <Toaster richColors position="bottom-right" />
       {children}
     </ThemeProvider>
@@ -52,11 +53,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
 export function Shell({
   children,
   name,
-  theme,
+  accountName,
 }: {
   children: React.ReactNode;
   name: string;
-  theme: string;
+  accountName: string;
 }) {
   const pathname = usePathname();
   const collapsed = useSyncExternalStore(
@@ -66,7 +67,31 @@ export function Shell({
   );
   const [mobile, setMobile] = useState(false);
   const { setTheme, resolvedTheme } = useTheme();
-  useEffect(() => setTheme(theme), [theme, setTheme]);
+  const [themePending, setThemePending] = useState(false);
+  async function toggleTheme() {
+    if (themePending) return;
+    // Browser-only values must not affect the button's server-rendered disabled attribute.
+    const dark = resolvedTheme
+      ? resolvedTheme === "dark"
+      : document.documentElement.classList.contains("dark");
+    const next = dark ? "light" : "dark";
+    setThemePending(true);
+    setTheme(next);
+    try {
+      const response = await fetch("/api/preferences/theme", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme: next }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw new Error("Appearance could not be saved.");
+    } catch {
+      // next-themes already persisted the browser preference. A failed save must not undo it.
+      toast.error("Appearance changed in this browser, but could not be saved to the workspace.");
+    } finally {
+      setThemePending(false);
+    }
+  }
   function collapse() {
     localStorage.setItem("sidebar-collapsed", String(!collapsed));
     window.dispatchEvent(new Event("sidebar-change"));
@@ -95,8 +120,8 @@ export function Shell({
           <span className="brand-symbol">
             <CarFront size={24} />
           </span>
-          <span className="brand-name">
-            Vehicle<span>Expense Manager</span>
+          <span className="brand-name" title={name} style={{whiteSpace:"normal",fontSize:name==="Vehicle Expense Manager"?undefined:14}}>
+            {name==="Vehicle Expense Manager"?<>Vehicle<span>Expense Manager</span></>:name}
           </span>
         </Link>
         <button
@@ -150,13 +175,16 @@ export function Shell({
             </span>
           </span>
           <div>
+            <AccountControls name={accountName}/>
             <span className="local-indicator">
               <i /> Local & private
             </span>
             <button
               className="theme-toggle"
               aria-label="Toggle theme"
-              onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+              disabled={themePending}
+              aria-busy={themePending}
+              onClick={toggleTheme}
             >
               <Sun className="sun" size={17} />
               <Moon className="moon" size={17} />

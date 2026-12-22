@@ -16,6 +16,8 @@ const originalLoad = Module._load;
 const sourceCache = new Map();
 Module._load = function (request, parent, isMain) {
   if (request === "server-only") return {};
+  // Only request-bound authentication is mocked here; real session/isolation tests use HTTP.
+  if (request === "@/lib/auth") return { accountWork: work => work(), actionWork: work => work() };
   if (request === "next/cache") return { revalidatePath() {} };
   if (request === "next/headers")
     return {
@@ -68,6 +70,15 @@ async function main() {
     let w = services.workspace();
     assert.equal(w.vehicles.length, 0);
     assert.equal(services.ledger().length, 0);
+    for (const theme of ["dark", "light", "system"]) {
+      const result = await actions.saveTheme(theme);
+      assert.equal(result.ok, true, result.message);
+      assert.equal(services.workspace().settings.theme, theme);
+      assert.equal(services.workspace().settings.currency, w.settings.currency);
+      assert.equal(services.workspace().settings.applicationName, w.settings.applicationName);
+    }
+    assert.equal((await actions.saveTheme("invalid")).ok, false);
+    assert.equal(services.workspace().settings.theme, "system");
     const input = {
       name: "Integration car",
       type: "Car",
@@ -228,6 +239,25 @@ async function main() {
     assert.throws(() => backup.inspectBackup(gzipSync(Buffer.from(JSON.stringify(broken)))));
     await assert.rejects(() => backup.restoreBackup(bytes, "wrong-checksum"));
     assert.equal(services.totals(services.ledger()).total, total);
+    for (const mutate of [
+      b=>{b.schema=99;},
+      b=>{b.attachments=[];},
+      b=>{b.attachments[0].key="../outside";},
+    ]) {
+      const invalid=JSON.parse(gunzipSync(bytes).toString());mutate(invalid);
+      assert.throws(()=>backup.inspectBackup(gzipSync(Buffer.from(JSON.stringify(invalid)))));
+    }
+    // Simulate a process interruption after the old dataset was moved aside.
+    storage.closeDb();
+    fs.renameSync(storage.activeRoot(),path.join(directory,"rollback"));
+    fs.mkdirSync(storage.activeRoot());
+    fs.writeFileSync(path.join(storage.activeRoot(),"incomplete.txt"),"incomplete candidate");
+    fs.writeFileSync(path.join(directory,"restore-journal.json"),"{}");
+    assert.equal(services.totals(services.ledger()).total,total);
+    assert.equal(services.workspace().vehicles.length,1);
+    assert.equal(fs.existsSync(path.join(directory,"restore-journal.json")),false);
+    assert.equal(backup.inspectBackup(await backup.createBackup()).attachments,1);
+    await require("./check-productivity.cjs")({actions,services,storage,backup,form,directory});
     console.log(
       "PASS: actual Drizzle/better-sqlite3 vehicle, expense/edit/replay, fuel, recurring service, attachment, backup, clear, restore and archive workflows.",
     );
@@ -236,7 +266,7 @@ async function main() {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 }
-main().catch((e) => {
+require("@/lib/storage-context").usingWorkspace(directory,main).catch((e) => {
   console.error(e);
   process.exitCode = 1;
 });

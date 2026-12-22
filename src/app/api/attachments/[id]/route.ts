@@ -1,3 +1,4 @@
+import { accountRoute } from "@/lib/account-route";
 import { eq } from "drizzle-orm";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,7 +7,7 @@ import { attachments } from "@/lib/db/schema";
 import { localRequest } from "@/lib/security";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handleGET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     await localRequest();
     const { id } = await params;
@@ -16,7 +17,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const download =
       new URL(request.url).searchParams.has("download") || a.mime === "application/pdf";
     return new Response(
-      new Uint8Array(fs.readFileSync(path.join(activeRoot, "attachments", a.storageKey))),
+      new Uint8Array(fs.readFileSync(path.join(activeRoot(), "attachments", a.storageKey))),
       {
         headers: {
           "Content-Type": a.mime,
@@ -31,3 +32,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return new Response("Attachment unavailable", { status: 404 });
   }
 }
+
+export const GET = accountRoute(handleGET);

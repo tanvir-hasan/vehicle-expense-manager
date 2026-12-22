@@ -1,4 +1,4 @@
-import { integer, text, sqliteTable, index, uniqueIndex, check } from "drizzle-orm/sqlite-core";
+import { integer, text, sqliteTable, index, uniqueIndex, check, primaryKey } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 const timestamps = () => ({
   createdAt: integer("created_at").notNull(),
@@ -149,3 +149,17 @@ export type Expense = typeof expenses.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Settings = typeof settings.$inferSelect;
 export type Reminder = typeof reminders.$inferSelect;
+export const recurringTemplates = sqliteTable("recurring_templates", {
+  id:text("id").primaryKey(), vehicleId:text("vehicle_id").notNull().references(()=>vehicles.id),
+  categoryId:text("category_id").notNull().references(()=>categories.id), title:text("title").notNull(),
+  amountMinor:integer("amount_minor").notNull(), paymentMethod:text("payment_method").notNull(), description:text("description"),
+  frequency:text("frequency",{enum:["weekly","monthly","yearly"]}).notNull(), anchorDate:text("anchor_date").notNull(), nextDueDate:text("next_due_date").notNull(),
+  paused:integer("paused",{mode:"boolean"}).notNull().default(false),revision:integer("revision").notNull().default(0),...timestamps(),
+});
+export const recurringOccurrences = sqliteTable("recurring_occurrences", {
+  templateId:text("template_id").notNull().references(()=>recurringTemplates.id),dueOn:text("due_on").notNull(),
+  expenseId:text("expense_id").notNull().unique().references(()=>expenses.id), completedAt:integer("completed_at").notNull(),
+}, t => [primaryKey({columns:[t.templateId,t.dueOn]})]);
+export const importBatches = sqliteTable("import_batches",{fingerprint:text("fingerprint").primaryKey(),mode:text("mode").notNull(),imported:integer("imported").notNull(),skipped:integer("skipped").notNull(),createdAt:integer("created_at").notNull()});
+export const backupPolicy = sqliteTable("backup_policy",{id:integer("id").primaryKey(),enabled:integer("enabled",{mode:"boolean"}).notNull(),intervalHours:integer("interval_hours").notNull(),retention:integer("retention").notNull(),lastSuccessAt:integer("last_success_at"),lastError:text("last_error")});
+export type RecurringTemplate=typeof recurringTemplates.$inferSelect;

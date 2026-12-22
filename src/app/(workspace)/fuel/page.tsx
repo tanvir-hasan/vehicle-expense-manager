@@ -1,10 +1,11 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import { workspace, ledger, parseFilters, fuelStats, totals } from "@/lib/services";
 import { PageHeader, AddButton } from "@/components/shared";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { FiltersBar } from "@/components/filters";
 import { ExpenseTable } from "@/components/expense-table";
 import { money } from "@/lib/utils";
-export default async function Fuel({
+async function Fuel({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -105,3 +106,5 @@ export default async function Fuel({
     </>
   );
 }
+
+export default withWorkspacePage(Fuel);

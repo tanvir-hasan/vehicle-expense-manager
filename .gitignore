@@ -7,10 +7,13 @@ test-results/
 .npm-cache/
 .env*
 !.env.example
-data/
+/data/
 *.tsbuildinfo
 next-env.d.ts
 .test-data/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+*.vembak
+first-account-code.txt
+instance.lock

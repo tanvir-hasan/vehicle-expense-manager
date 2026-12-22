@@ -7,12 +7,14 @@ export function FiltersBar({
   filters,
   search = false,
   grouping = false,
+  groupFilter = false,
 }: {
   vehicles: Vehicle[];
   categories?: Category[];
   filters: Filters & { preset?: string; grouping?: string };
   search?: boolean;
   grouping?: boolean;
+  groupFilter?: boolean;
 }) {
   return (
     <form className="filter-bar" method="get">
@@ -68,6 +70,7 @@ export function FiltersBar({
           </select>
         </label>
       )}
+      {groupFilter && <label><span>Expense group</span><select name="group" defaultValue={filters.group??""}><option value="">All spending</option><option value="fuel">Fuel & energy</option><option value="maintenance">Maintenance</option><option value="other">Other expenses</option></select></label>}
       {grouping && (
         <label>
           <span>Group by</span>

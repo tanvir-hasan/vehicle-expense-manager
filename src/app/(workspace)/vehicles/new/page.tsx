@@ -1,7 +1,8 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import { workspace } from "@/lib/services";
 import { PageHeader } from "@/components/shared";
 import { VehicleForm } from "@/components/forms";
-export default function NewVehicle() {
+function NewVehicle() {
   return (
     <>
       <PageHeader
@@ -12,3 +13,5 @@ export default function NewVehicle() {
     </>
   );
 }
+
+export default withWorkspacePage(NewVehicle);

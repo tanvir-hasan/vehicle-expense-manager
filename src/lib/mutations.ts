@@ -2,12 +2,13 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { getDb, assertAvailable } from "@/lib/db";
+import { getDb, assertWritable } from "@/lib/db";
 import * as t from "@/lib/db/schema";
 import { vehicleInput, expenseInput } from "@/lib/validation";
 import { decimal, fuelAmount, today, validDate, addDays } from "@/lib/calculations";
 import { localRequest } from "@/lib/security";
 import { prepareAttachment, removeStored } from "@/lib/attachments";
+import { nextOccurrence } from "./recurrence";
 export type ActionResult = {
   ok: boolean;
   message: string;
@@ -103,7 +104,7 @@ export async function saveVehicle(form: FormData): Promise<ActionResult> {
         throw new Error("Current reading conflicts with recorded expense readings.");
     }
     upload = await prepareAttachment(form.get("attachment") as File | null, true);
-    assertAvailable();
+    assertWritable();
     const id = old?.id ?? randomUUID();
     const now = Date.now();
     const values = {
@@ -238,7 +239,7 @@ export async function saveExpense(form: FormData): Promise<ActionResult> {
     if (dueOdo !== null && odo !== null && dueOdo <= odo)
       throw new Error("Next service mileage must exceed the service reading.");
     upload = await prepareAttachment(form.get("attachment") as File | null);
-    assertAvailable();
+    assertWritable();
     const id = old?.id ?? randomUUID();
     const now = Date.now();
     db.transaction((tx) => {
@@ -270,6 +271,15 @@ export async function saveExpense(form: FormData): Promise<ActionResult> {
         tx.insert(t.expenses)
           .values({ ...values, id, submissionKey: e.submissionKey, createdAt: now })
           .run();
+      const templateId=String(form.get("templateId")??"");
+      if(templateId){
+        if(old||kind!=="general")throw new Error("Recurring payments must be new fixed expenses.");
+        const template=tx.select().from(t.recurringTemplates).where(eq(t.recurringTemplates.id,templateId)).get();
+        const due=String(form.get("templateDue")??"");
+        if(!template||template.paused||template.nextDueDate!==due||template.vehicleId!==v.id||template.categoryId!==cat.id)throw new Error("This occurrence changed or is unavailable. Reopen it from Recurring expenses.");
+        tx.insert(t.recurringOccurrences).values({templateId,dueOn:due,expenseId:id,completedAt:now}).run();
+        tx.update(t.recurringTemplates).set({nextDueDate:nextOccurrence(due,template.frequency,template.anchorDate),revision:template.revision+1,updatedAt:now}).where(eq(t.recurringTemplates.id,templateId)).run();
+      }
       if (kind === "fuel")
         tx.insert(t.fuelLogs)
           .values({
@@ -387,6 +397,18 @@ export async function operate(action: string, id: string): Promise<ActionResult>
     const now = Date.now();
     const garbage: string[] = [];
     db.transaction((tx) => {
+      const target = ["archive", "restore", "deleteVehicle"].includes(action)
+        ? tx.select({id:t.vehicles.id}).from(t.vehicles).where(eq(t.vehicles.id,id)).get()
+        : action === "deleteExpense"
+          ? tx.select({id:t.expenses.id}).from(t.expenses).where(eq(t.expenses.id,id)).get()
+          : action === "deleteReminder"
+            ? tx.select({id:t.reminders.id}).from(t.reminders).where(eq(t.reminders.id,id)).get()
+            : action === "deleteAttachment"
+              ? tx.select({id:t.attachments.id}).from(t.attachments).where(eq(t.attachments.id,id)).get()
+              : ["archiveCategory", "restoreCategory"].includes(action)
+                ? tx.select({id:t.categories.id}).from(t.categories).where(eq(t.categories.id,id)).get()
+                : undefined;
+      if (!target) throw new Error("Record not found in this workspace.");
       if (action === "archive" || action === "restore")
         tx.update(t.vehicles)
           .set({
@@ -397,6 +419,7 @@ export async function operate(action: string, id: string): Promise<ActionResult>
           .where(eq(t.vehicles.id, id))
           .run();
       else if (action === "deleteVehicle") {
+        if(tx.select().from(t.recurringTemplates).where(eq(t.recurringTemplates.vehicleId,id)).get())throw new Error("This vehicle has recurring templates. Archive the vehicle to preserve them.");
         const linked = tx.select().from(t.expenses).where(eq(t.expenses.vehicleId, id)).get();
         const reminder = tx.select().from(t.reminders).where(eq(t.reminders.vehicleId, id)).get();
         if (linked || reminder)
@@ -410,6 +433,7 @@ export async function operate(action: string, id: string): Promise<ActionResult>
         tx.delete(t.attachments).where(eq(t.attachments.vehicleId, id)).run();
         tx.delete(t.vehicles).where(eq(t.vehicles.id, id)).run();
       } else if (action === "deleteExpense") {
+        if(tx.select().from(t.recurringOccurrences).where(eq(t.recurringOccurrences.expenseId,id)).get())throw new Error("This payment is linked to a recurring occurrence and cannot be deleted. Edit it to correct its details.");
         if (
           tx
             .select()
@@ -518,6 +542,20 @@ export async function saveCategory(form: FormData): Promise<ActionResult> {
       .run();
     refresh();
     return { ok: true, message: "Category added." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+export async function saveTheme(theme: string): Promise<ActionResult> {
+  try {
+    await localRequest(true);
+    if (!["light", "dark", "system"].includes(theme)) throw new Error("Invalid appearance.");
+    getDb()
+      .update(t.settings)
+      .set({ theme, updatedAt: Date.now() })
+      .where(eq(t.settings.id, 1))
+      .run();
+    return { ok: true, message: "Appearance saved." };
   } catch (e) {
     return fail(e);
   }

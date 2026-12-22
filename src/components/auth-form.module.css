@@ -1,0 +1,18 @@
+.form { display:grid; gap:18px; }
+.fields { display:flex; flex-direction:column; gap:13px; border:0; padding:0; margin:0; min-width:0; }
+.fields label { display:flex; flex-direction:column; gap:8px; color:var(--foreground); font-size:12px; font-weight:550; }
+.fields input { background:var(--card); color:var(--foreground); border-color:var(--border); }
+.fields small { font-weight:400; font-size:11px; color:var(--muted); }
+.fields>button { width:100%; margin-top:10px; height:45px; }
+.password { position:relative; margin-top:-4px; }
+.password input { width:100%; padding-right:46px; }
+.password button { position:absolute; right:7px; top:50%; transform:translateY(-50%); display:grid; place-items:center; width:30px; height:30px; color:#718199; border-radius:4px; }
+.alternate { font-size:12px; margin:0; text-align:center; }
+.alternate a { color:#376db4; font-weight:600; margin-left:4px; }
+.note { display:flex; align-items:center; justify-content:center; gap:6px; font-size:10px; color:#8190a4; margin:0; line-height:1.7; }
+.claim { padding:16px; background:#f3f6fb; border:1px solid #e2e8f2; border-radius:8px; margin-block:7px; }
+.claim strong { font-size:12px; }
+.claim p { font-size:11px; margin-block:8px; }
+.claim code { display:block; overflow-wrap:anywhere; font-size:11px; margin-bottom:12px; }
+.claim .checkbox { display:flex; flex-direction:row; align-items:flex-start; font-weight:400; margin-top:13px; line-height:1.6; }
+.checkbox input { margin-top:3px; flex-shrink:0; }

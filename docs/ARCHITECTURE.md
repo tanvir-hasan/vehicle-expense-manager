@@ -2,7 +2,9 @@
 
 ## Runtime and boundaries
 
-A single Next.js App Router application runs on the local Node runtime. SQLite and private files are accessible exclusively from server-only modules. No Edge runtime, static export, remote backend, or serverless filesystem deployment. The root route will redirect to `/dashboard` after approval; currently it is only a foundation page.
+A single Next.js App Router application runs on the local Node runtime. SQLite and private files are accessible exclusively from server-only modules. No Edge runtime, static export, remote backend, or serverless filesystem deployment. The root route is now a public landing page; registration/sign-in precede the protected dashboard.
+
+The user approved multiple local accounts on 2026-12-22, replacing the original no-authentication boundary. A separate local SQLite registry stores credential hashes, session digests and rate counters. Each verified session resolves to one workspace root through AsyncLocalStorage. Connections, files, maintenance gates and background backup jobs are isolated by that root. Page/layout wrappers, Server Action guards and Route Handler wrappers check sessions independently; storage without a workspace context fails closed. See [AUTHENTICATION.md](AUTHENTICATION.md) for ownership setup, storage paths, session details and installation recovery.
 
 ```mermaid
 flowchart LR

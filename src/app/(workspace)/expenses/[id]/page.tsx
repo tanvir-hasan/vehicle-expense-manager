@@ -1,3 +1,4 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
@@ -9,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/confirm-action";
 import { dateText, distance, money } from "@/lib/utils";
-export default async function ExpenseDetail({ params }: { params: Promise<{ id: string }> }) {
+async function ExpenseDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const w = workspace();
   const r = ledger().find((r) => r.expense.id === id);
@@ -100,3 +101,5 @@ export default async function ExpenseDetail({ params }: { params: Promise<{ id: 
     </>
   );
 }
+
+export default withWorkspacePage(ExpenseDetail);

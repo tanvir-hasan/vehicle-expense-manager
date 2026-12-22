@@ -28,9 +28,9 @@ Do not add Redux, an HTTP client, React Query, a job queue, a chart framework be
 
 ## Version and execution notes
 
-The manifest is not a resolved dependency set. Official Next installation docs observed during implementation list 16.5.3; the manifest targets that release and React 19, while registry confirmation remains blocked. Temporary stable selectors remain for Drizzle/native packages. A local Drizzle 0.45.2/better-sqlite3 service smoke passed, but full installed peer compatibility is not claimed. Resolve registry stable versions, reconcile peer ranges, pin reviewed versions and generate a lockfile before release acceptance.
+The manifest now pins the installed lockfile versions, including Next 16.5.3, React 19.3.1, Drizzle 0.45.4 and better-sqlite3 13.2.0. No packages were upgraded during pinning. `npm ls --depth=0`, typecheck and the production build pass with this tree. Use `npm ci` for future installs; a clean install in a fresh environment has not yet been independently exercised.
 
-Use Node 24 LTS as the initial compatibility baseline; the local Node 26.7.0 installation has not been tested with the driver. Do not change the user's global Node installation automatically. Next requires Node 20.9 or newer, but minimum support alone does not establish native driver compatibility. ESLint runs through its CLI, independently of the production build.
+Node 26.7.0 on Windows was used for the native driver, service and production HTTP checks. The manifest requires Node 24.12+; other supported Node versions still need their own native-driver verification. The user's global Node installation is unchanged. ESLint runs separately from the production build. Next build uses its TypeScript API checker and worker threads because this environment denies spawning its default TypeScript CLI worker; type validation is still enabled.
 
 The scaffold does not fetch Google fonts or external assets. Use Segoe UI/system fonts initially. Disabling telemetry, verifying offline runtime and documenting native installation prerequisites belong to the foundation acceptance checks.
 

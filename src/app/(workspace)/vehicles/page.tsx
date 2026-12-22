@@ -1,3 +1,4 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import Link from "next/link";
 import { CarFront, ArrowUpRight } from "lucide-react";
 import { workspace, ledger, totals } from "@/lib/services";
@@ -7,7 +8,7 @@ import { ConfirmAction } from "@/components/confirm-action";
 import { distance, money } from "@/lib/utils";
 import { getDb } from "@/lib/db";
 import { attachments } from "@/lib/db/schema";
-export default async function Vehicles({
+async function Vehicles({
   searchParams,
 }: {
   searchParams: Promise<{ archived?: string }>;
@@ -99,3 +100,5 @@ export default async function Vehicles({
     </>
   );
 }
+
+export default withWorkspacePage(Vehicles);

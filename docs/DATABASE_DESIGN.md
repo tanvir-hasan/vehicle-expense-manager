@@ -1,6 +1,16 @@
 # Database design proposal
 
-This is a logical schema for review, not an applied migration. Drizzle definitions and SQL constraints will follow approval.
+**Local accounts extension:** business schema remains version 2, separately instantiated in each account's workspace. The independent registry uses `drizzle/auth/0000_accounts.sql` for accounts, sessions and attempt counters. Business migrations and portable backups never contain identities/session secrets. See [AUTHENTICATION.md](AUTHENTICATION.md) for the verified account-to-workspace mapping and ownership flow.
+
+The original proposal below records the approved design. Applied migrations are reviewed SQL under drizzle/migrations; runtime schema version is now 2. See IMPLEMENTATION_STATUS.md for verified scope.
+
+## Schema 2 productivity extension
+
+`0001_productivity.sql` adds recurring_templates (vehicle/category, expected amount, frequency, anchor, next unpaid date, paused state and optimistic revision), recurring_occurrences (composite template/date key and unique expense reference), import_batches (batch fingerprint and confirmed counts), and singleton backup_policy (schedule, retention and status).
+
+Vehicle/category → recurring template is many-to-one; template → confirmed occurrences is one-to-many; each confirmed occurrence references one real expense. Foreign keys preserve audit links. Template categories must belong to Other, and templates lock currency alongside existing monetary records. Due-date and vehicle indexes support the recurring list. Import confirmations are atomic and retryable by fingerprint.
+
+Schema-1 datasets receive a complete pre-upgrade archive before transactional migration. Supported schema-1 backups are validated and upgraded in staging before replacement. See [PRODUCTIVITY_FEATURES.md](PRODUCTIVITY_FEATURES.md) for backup limits, retention and recovery behavior.
 
 ## Conventions
 

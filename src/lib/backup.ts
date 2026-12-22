@@ -4,18 +4,19 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { gzipSync, gunzipSync } from "node:zlib";
 import Database from "better-sqlite3";
-import { connection, closeDb, dataRoot, activeRoot, setMaintenance } from "./db";
+import { connection, closeDb, dataRoot, activeRoot, setMaintenance, assertWritable } from "./db";
 import { digest } from "./attachments";
+import { currentSchemaVersion, migrationSql, upgradeDatabase } from "./db/migrations";
 type FileEntry = { key: string; data: string; checksum: string; size: number };
 type Bundle = {
   format: "vehicle-expenses";
   version: 1;
-  schema: 1;
+  schema: number;
   createdAt: string;
   database: FileEntry;
   attachments: FileEntry[];
 };
-let expectedSchema: string | undefined;
+const expectedSchemas = new Map<number,string>();
 function schemaDescription(db: Database.Database) {
   return JSON.stringify(
     db
@@ -25,15 +26,12 @@ function schemaDescription(db: Database.Database) {
       .all(),
   );
 }
-function trustedSchema() {
-  if (expectedSchema) return expectedSchema;
+function trustedSchema(version:number) {
+  const cached=expectedSchemas.get(version);if(cached)return cached;
   const db = new Database(":memory:");
   try {
-    db.exec(
-      fs.readFileSync(path.join(process.cwd(), "drizzle/migrations/0000_initial.sql"), "utf8"),
-    );
-    expectedSchema = schemaDescription(db);
-    return expectedSchema;
+    db.exec(migrationSql(1));if(version===2)db.exec(migrationSql(2));
+    const expected=schemaDescription(db);expectedSchemas.set(version,expected);return expected;
   } finally {
     db.close();
   }
@@ -60,10 +58,10 @@ function validateDb(file: string) {
   try {
     db.pragma("foreign_keys=ON");
     db.pragma("trusted_schema=OFF");
-    if (schemaDescription(db) !== trustedSchema())
+    const version=db.pragma("user_version",{simple:true}) as number;
+    if(![1,2].includes(version))throw new Error("Unsupported database schema. Use a compatible backup.");
+    if (schemaDescription(db) !== trustedSchema(version))
       throw new Error("Backup schema differs from the supported application schema.");
-    if (db.pragma("user_version", { simple: true }) !== 1)
-      throw new Error("Unsupported database schema. Use a backup from this application version.");
     if (
       db.pragma("integrity_check", { simple: true }) !== "ok" ||
       (db.pragma("foreign_key_check") as unknown[]).length
@@ -102,7 +100,7 @@ function validateDb(file: string) {
   }
 }
 async function snapshot(sqlite: Database.Database) {
-  const snapshotFile = path.join(dataRoot, `snapshot-${randomUUID()}.sqlite`);
+  const snapshotFile = path.join(dataRoot(), `snapshot-${randomUUID()}.sqlite`);
   try {
     await sqlite.backup(snapshotFile);
     const counts = validateDb(snapshotFile);
@@ -117,13 +115,13 @@ async function snapshot(sqlite: Database.Database) {
     const bundle: Bundle = {
       format: "vehicle-expenses",
       version: 1,
-      schema: 1,
+      schema: currentSchemaVersion,
       createdAt: new Date().toISOString(),
       database: entry("database", snapshotFile),
       attachments: counts.files.map((a) => {
         if (!/^[a-f0-9-]{36}$/.test(a.storage_key))
           throw new Error("Invalid stored attachment key.");
-        const file = entry(a.storage_key, path.join(activeRoot, "attachments", a.storage_key));
+        const file = entry(a.storage_key, path.join(activeRoot(), "attachments", a.storage_key));
         if (file.checksum !== a.checksum || file.size !== a.byte_size)
           throw new Error(
             "An attachment changed or is damaged. Repair the file before backing up.",
@@ -134,7 +132,9 @@ async function snapshot(sqlite: Database.Database) {
     const raw = Buffer.from(JSON.stringify(bundle));
     if (raw.length > 256 * 1024 * 1024)
       throw new Error("Dataset exceeds the current 256 MiB backup limit.");
-    return gzipSync(raw);
+    const archive=gzipSync(raw);
+    if(archive.length>100*1024*1024)throw new Error("Compressed backup exceeds the supported 100 MiB restore limit.");
+    return archive;
   } finally {
     if (fs.existsSync(snapshotFile)) fs.unlinkSync(snapshotFile);
   }
@@ -147,12 +147,12 @@ function stage(buffer: Buffer) {
   if (
     b.format !== "vehicle-expenses" ||
     b.version !== 1 ||
-    b.schema !== 1 ||
+    ![1,2].includes(b.schema) ||
     !Array.isArray(b.attachments) ||
     b.attachments.length > 10000
   )
     throw new Error("Unsupported backup format.");
-  const dir = path.join(dataRoot, `candidate-${randomUUID()}`);
+  const dir = path.join(dataRoot(), `candidate-${randomUUID()}`);
   fs.mkdirSync(path.join(dir, "attachments"), { recursive: true });
   try {
     fs.writeFileSync(path.join(dir, "vehicle-expenses.sqlite"), decode(b.database));
@@ -164,6 +164,11 @@ function stage(buffer: Buffer) {
       fs.writeFileSync(path.join(dir, "attachments", e.key), decode(e), { flag: "wx" });
     }
     const info = validateDb(path.join(dir, "vehicle-expenses.sqlite"));
+    const candidate=new Database(path.join(dir,"vehicle-expenses.sqlite"));
+    try{
+      if(candidate.pragma("user_version",{simple:true})!==b.schema)throw new Error("Backup manifest and database schema disagree.");
+      candidate.pragma("foreign_keys=ON");upgradeDatabase(candidate,dataRoot(),dir,false);
+    }finally{candidate.close();}
     if (info.files.length !== b.attachments.length) throw new Error("Attachment count mismatch.");
     for (const a of info.files) {
       const e = b.attachments.find((e) => e.key === a.storage_key);
@@ -177,14 +182,16 @@ function stage(buffer: Buffer) {
   }
 }
 export async function createBackup() {
+  assertWritable();
   const { sqlite } = connection();
-  setMaintenance(true);
+  setMaintenance(true,false);
   try {
     return await snapshot(sqlite);
   } finally {
     setMaintenance(false);
   }
 }
+export async function saveRecoveryBackup(prefix:"before-import"){const bytes=await createBackup();const folder=path.join(dataRoot(),"backups");fs.mkdirSync(folder,{recursive:true});const file=path.join(folder,`${prefix}-${Date.now()}-${randomUUID()}.vembak`);fs.writeFileSync(file,bytes,{flag:"wx"});return file;}
 export function inspectBackup(buffer: Buffer) {
   connection();
   const result = stage(buffer);
@@ -200,6 +207,7 @@ export function inspectBackup(buffer: Buffer) {
   }
 }
 export async function restoreBackup(buffer: Buffer, expected: string) {
+  assertWritable();
   const { sqlite } = connection();
   if (digest(buffer) !== expected)
     throw new Error("Backup changed after inspection. Inspect the selected file again.");
@@ -208,44 +216,45 @@ export async function restoreBackup(buffer: Buffer, expected: string) {
   try {
     staged = stage(buffer);
     const backup = await snapshot(sqlite);
-    const backups = path.join(dataRoot, "backups");
+    const backups = path.join(dataRoot(), "backups");
     fs.mkdirSync(backups, { recursive: true });
     fs.writeFileSync(path.join(backups, `before-restore-${Date.now()}.vembak`), backup, {
       flag: "wx",
     });
-    const rollback = path.join(dataRoot, "rollback");
+    const rollback = path.join(dataRoot(), "rollback");
     if (fs.existsSync(rollback))
       throw new Error("An earlier recovery directory exists. Restart to recover before restoring.");
-    const journal = path.join(dataRoot, "restore-journal.json");
+    const journal = path.join(dataRoot(), "restore-journal.json");
     fs.writeFileSync(journal, JSON.stringify({ createdAt: Date.now() }), { flag: "wx" });
     closeDb();
     try {
-      fs.renameSync(activeRoot, rollback);
-      fs.renameSync(staged.dir, activeRoot);
-      validateDb(path.join(activeRoot, "vehicle-expenses.sqlite"));
-      fs.renameSync(rollback, path.join(dataRoot, `retained-${Date.now()}`));
+      fs.renameSync(activeRoot(), rollback);
+      fs.renameSync(staged.dir, activeRoot());
+      validateDb(path.join(activeRoot(), "vehicle-expenses.sqlite"));
+      fs.renameSync(rollback, path.join(dataRoot(), `retained-${Date.now()}`));
       fs.unlinkSync(journal);
     } catch (e) {
       if (fs.existsSync(rollback)) {
-        if (fs.existsSync(activeRoot))
-          fs.renameSync(activeRoot, path.join(dataRoot, `failed-${Date.now()}`));
-        fs.renameSync(rollback, activeRoot);
+        if (fs.existsSync(activeRoot()))
+          fs.renameSync(activeRoot(), path.join(dataRoot(), `failed-${Date.now()}`));
+        fs.renameSync(rollback, activeRoot());
       }
       if (fs.existsSync(journal)) fs.unlinkSync(journal);
       throw e;
     }
   } finally {
-    if (staged && fs.existsSync(staged.dir))
+    if (staged && fs.existsSync(/* turbopackIgnore: true */ staged.dir))
       fs.rmSync(staged.dir, { recursive: true, force: true });
     setMaintenance(false);
   }
 }
 export async function clearData() {
+  assertWritable();
   const { sqlite } = connection();
   setMaintenance(true);
   try {
     const backup = await snapshot(sqlite);
-    const dir = path.join(dataRoot, "backups");
+    const dir = path.join(dataRoot(), "backups");
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, `before-clear-${Date.now()}.vembak`), backup, { flag: "wx" });
     const files = sqlite.prepare("SELECT storage_key FROM attachments").all() as {
@@ -253,12 +262,12 @@ export async function clearData() {
     }[];
     sqlite.transaction(() => {
       sqlite.exec(
-        "DELETE FROM maintenance_reminders; DELETE FROM attachments; DELETE FROM expenses; DELETE FROM vehicles; DELETE FROM expense_categories WHERE system_key IS NULL; UPDATE expense_categories SET archived_at=NULL;",
+        "DELETE FROM recurring_occurrences; DELETE FROM recurring_templates; DELETE FROM import_batches; DELETE FROM maintenance_reminders; DELETE FROM attachments; DELETE FROM expenses; DELETE FROM vehicles; DELETE FROM expense_categories WHERE system_key IS NULL; UPDATE expense_categories SET archived_at=NULL;",
       );
     })();
     for (const f of files) {
       if (/^[a-f0-9-]{36}$/.test(f.storage_key))
-        fs.rmSync(path.join(activeRoot, "attachments", f.storage_key), { force: true });
+        fs.rmSync(path.join(activeRoot(), "attachments", f.storage_key), { force: true });
     }
   } finally {
     setMaintenance(false);

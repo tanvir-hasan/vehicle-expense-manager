@@ -1,8 +1,9 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import { notFound } from "next/navigation";
 import { workspace } from "@/lib/services";
 import { PageHeader } from "@/components/shared";
 import { VehicleForm } from "@/components/forms";
-export default async function EditVehicle({ params }: { params: Promise<{ id: string }> }) {
+async function EditVehicle({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const w = workspace();
   const v = w.vehicles.find((v) => v.id === id);
@@ -14,3 +15,5 @@ export default async function EditVehicle({ params }: { params: Promise<{ id: st
     </>
   );
 }
+
+export default withWorkspacePage(EditVehicle);

@@ -1,3 +1,4 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import Link from "next/link";
 import { ArrowRight, CarFront, CalendarDays, Plus, Fuel, Wrench } from "lucide-react";
 import { workspace, ledger, totals, buckets, parseFilters } from "@/lib/services";
@@ -9,7 +10,7 @@ import { FiltersBar } from "@/components/filters";
 import { ExpenseChart, DistributionChart } from "@/components/charts";
 import { ExpenseTable } from "@/components/expense-table";
 import { ReminderList } from "@/components/reminders";
-export default async function Dashboard({
+async function Dashboard({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -221,3 +222,5 @@ export default async function Dashboard({
     </>
   );
 }
+
+export default withWorkspacePage(Dashboard);

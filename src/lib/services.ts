@@ -178,6 +178,7 @@ export function parseFilters(
   return {
     vehicle: val("vehicle"),
     category: val("category"),
+    group: ["fuel","maintenance","other"].includes(val("group")??"") ? val("group") : undefined,
     q: val("q")?.slice(0, 200),
     from,
     to,

@@ -1,10 +1,13 @@
+import { withWorkspacePage } from "@/lib/workspace-page";
 import { workspace, ledger, parseFilters, ledgerSummary } from "@/lib/services";
 import { PageHeader, AddButton } from "@/components/shared";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { FiltersBar } from "@/components/filters";
 import { ExpenseTable } from "@/components/expense-table";
 import { money } from "@/lib/utils";
-export default async function History({
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+async function History({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -34,7 +37,7 @@ export default async function History({
       <PageHeader
         title="Expense history"
         description="Every entry, organized. Every expense, accounted for."
-        action={<AddButton />}
+        action={<div className="inline-actions"><Button asChild variant="outline"><Link href="/expenses/import">Import CSV</Link></Button><Button asChild variant="outline"><Link href="/expenses/recurring">Recurring expenses</Link></Button><AddButton /></div>}
       />
       <FiltersBar {...w} filters={f} search />
       <Card>
@@ -53,3 +56,5 @@ export default async function History({
     </>
   );
 }
+
+export default withWorkspacePage(History);
